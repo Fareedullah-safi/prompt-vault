@@ -1,3 +1,4 @@
+import VaultGate from "@/app/components/vault-gate";
 import PromptForm from "@/app/components/prompt-form";
 
 export const metadata = {
@@ -6,5 +7,5 @@ export const metadata = {
 };
 
 export default function NewPromptPage() {
-  return <PromptForm />;
+  return <VaultGate><PromptForm /></VaultGate>;
 }

@@ -1,3 +1,4 @@
+import VaultGate from "@/app/components/vault-gate";
 import PromptDetailClient from "./prompt-detail-client";
 
 export const metadata = {
@@ -6,5 +7,5 @@ export const metadata = {
 };
 
 export default function PromptDetailPage() {
-  return <PromptDetailClient />;
+  return <VaultGate><PromptDetailClient /></VaultGate>;
 }

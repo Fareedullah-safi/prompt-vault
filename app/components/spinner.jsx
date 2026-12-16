@@ -7,6 +7,7 @@ export default function Spinner({ label = "Loading", size = "md" }) {
       aria-hidden={label ? undefined : true}
     >
       <span className="app-spinner" aria-hidden="true" />
+      {label && <span className="sr-only">{label}</span>}
     </span>
   );
 }

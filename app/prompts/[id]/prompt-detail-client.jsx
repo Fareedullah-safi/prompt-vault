@@ -1,5 +1,7 @@
 "use client";
 
+import { useVault } from "@/app/components/vault-gate";
+import { prepareWrite, readPrompt, unlockContent } from "@/lib/vault";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -7,6 +9,7 @@ import Spinner from "@/app/components/spinner";
 
 export default function PromptDetailClient() {
   const { id } = useParams();
+  const vault = useVault();
   const router = useRouter();
   const copyResetTimer = useRef(null);
 
@@ -24,9 +27,10 @@ export default function PromptDetailClient() {
       .then(async (res) => {
         const data = await res.json();
         if (!res.ok) throw new Error(data.message || "Could not load prompt.");
+        const item = await readPrompt(vault, data.prompt);
         if (alive) {
-          setPrompt(data.prompt);
-          setContent(data.prompt.content);
+          setPrompt(item);
+          setContent(item.content);
         }
       })
       .catch((err) => {
@@ -36,7 +40,7 @@ export default function PromptDetailClient() {
     return () => {
       alive = false;
     };
-  }, [id]);
+  }, [id, vault]);
 
   useEffect(() => () => window.clearTimeout(copyResetTimer.current), []);
 
@@ -58,6 +62,11 @@ export default function PromptDetailClient() {
     setError("");
 
     try {
+      if (!prompt.legacy) {
+        setContent(await unlockContent(vault, prompt, code));
+        setCode("");
+        return;
+      }
       const res = await fetch(`/api/prompts/${id}/unlock`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -71,6 +80,22 @@ export default function PromptDetailClient() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function migrate() {
+    setBusy(true);
+    setError("");
+    try {
+      const lockCode = prompt.isLocked ? code : "";
+      const payload = await prepareWrite(vault, id, {...prompt, content, lockCode});
+      const res = await fetch(`/api/prompts/${id}`, {
+        method:"PATCH", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({...payload, migrate:true, updatedAt:prompt.updatedAt, code:lockCode})
+      });
+      if (!res.ok) throw Error((await res.json()).message);
+      location.reload();
+    } catch (e) { setError(e.message); }
+    finally { setBusy(false); }
   }
 
   async function removePrompt() {
@@ -112,7 +137,11 @@ export default function PromptDetailClient() {
         </div>
 
         <article className="mt-8 rounded-3xl border border-vault-border bg-vault-surface p-6 sm:p-10">
-          <span className="rounded-full bg-vault-raised px-3 py-1 text-xs text-vault-accent">{prompt.category}</span>
+          {prompt.legacy && <div className="mb-6 rounded-xl bg-amber-500/10 p-4 text-amber-200">
+            Stored in plaintext. {content === null ? "Unlock to encrypt this prompt." :
+              <button disabled={busy} onClick={migrate} className="font-bold underline">{busy ? "Encrypting…" : "Encrypt now"}</button>}
+          </div>}
+          <span className="rounded-full bg-vault-raised px-3 py-1 text-xs text-vault-accent">{prompt.legacy ? "Plaintext · " : ""}{prompt.category}</span>
           <h1 className="mt-5 text-3xl font-semibold sm:text-4xl">{prompt.title}</h1>
           {prompt.description && <p className="mt-3 text-vault-muted">{prompt.description}</p>}
           <p className="mt-5 text-xs text-vault-muted">Created {new Date(prompt.createdAt).toLocaleDateString()}</p>
@@ -139,7 +168,7 @@ export default function PromptDetailClient() {
                 <form onSubmit={unlock} className="mt-5 flex gap-2">
                   <input
                     required
-                    inputMode="numeric"
+                    type="password" inputMode="numeric"
                     pattern="[0-9]{4}"
                     maxLength={4}
                     value={code}
